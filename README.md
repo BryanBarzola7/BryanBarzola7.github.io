@@ -4,6 +4,12 @@
 
 I’m Bryan, a computer engineering grad from Stevens. I like networks, hardware, and baseball. That last one explains why there’s a batting cage in here.
 
+## Distributed systems and infrastructure labs
+
+- [Retry Storm](https://bryanbarzola7.github.io/retry-storm/) — Simulate a service outage and compare fixed retries with exponential backoff and jitter. [Source](https://github.com/BryanBarzola7/retry-storm).
+- [Shard Shuffle](https://bryanbarzola7.github.io/shard-shuffle/) — Remove a cache node and compare how many objects move with two hashing strategies. [Source](https://github.com/BryanBarzola7/shard-shuffle).
+- [Fabric Failover](https://bryanbarzola7.github.io/fabric-failover/) — Cut links and spines to test route redundancy in a data-center network. [Source](https://github.com/BryanBarzola7/fabric-failover).
+
 ## Project repositories
 
 - [CloudVision AQL Translator](https://github.com/BryanBarzola7/cloudvision-aql-translator) — focused offline AQL review tool.
