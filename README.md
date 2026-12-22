@@ -4,6 +4,13 @@
 
 I’m Bryan, a computer engineering grad from Stevens. I like networks, hardware, and baseball. That last one explains why there’s a batting cage in here.
 
+## Project repositories
+
+- [CloudVision AQL Translator](https://github.com/BryanBarzola7/cloudvision-aql-translator) — focused offline AQL review tool.
+- [Network Field Kit](https://github.com/BryanBarzola7/network-field-kit) — five infrastructure checks with browser and CLI interfaces.
+- [Computer Engineering Bench](https://github.com/BryanBarzola7/computer-engineering-bench) — eight interactive engineering experiments.
+- [Lag at Bat](https://github.com/BryanBarzola7/lag-at-bat) — a baseball timing game with simulated latency.
+
 ## Network Field Kit
 
 I wanted a quick way to read a monitoring query without opening five tabs. The AQL Translator breaks down the dataset, fields and time range. The other four tools work on snapshots you can review before a change or during an incident.
