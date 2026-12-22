@@ -1,8 +1,22 @@
 # Bryan Barzola · Computer Engineering
 
-[Portfolio](https://bryanbarzola7.github.io/) · [Bench Notes](https://bryanbarzola7.github.io/bench/) · [Play Lag at Bat](https://bryanbarzola7.github.io/lag-at-bat/)
+[Portfolio](https://bryanbarzola7.github.io/) · [Network Field Kit](https://bryanbarzola7.github.io/ops/) · [Bench Notes](https://bryanbarzola7.github.io/bench/) · [Play Lag at Bat](https://bryanbarzola7.github.io/lag-at-bat/)
 
 I’m Bryan, a computer engineering grad from Stevens. I like networks, hardware, and baseball. That last one explains why there’s a batting cage in here.
+
+## Network Field Kit
+
+I wanted a quick way to read a monitoring query without opening five tabs. The AQL Translator breaks down the dataset, fields and time range. The other four tools work on snapshots you can review before a change or during an incident.
+
+| Open a tool | What it does |
+| --- | --- |
+| [AQL Translator](https://bryanbarzola7.github.io/ops/#aql) | See which fields a CloudVision panel reads and what to check next. |
+| [Site Drift](https://bryanbarzola7.github.io/ops/#drift) | Compare intended ports, peers and VLANs with an observed snapshot. |
+| [LAG Failover](https://bryanbarzola7.github.io/ops/#lag) | Find the member loss that would overload a link bundle. |
+| [Counter Rates](https://bryanbarzola7.github.io/ops/#rates) | Turn 64-bit counters into traffic rates and flag resets. |
+| [Error Budget](https://bryanbarzola7.github.io/ops/#slo) | Calculate the remaining failure budget across uneven traffic windows. |
+
+[Source, sample inputs and CLI commands](./ops/) · [Tests](./ops/test.js)
 
 ## Lag at Bat
 
