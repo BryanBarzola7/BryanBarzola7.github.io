@@ -1211,6 +1211,23 @@
     text-transform: uppercase;
     letter-spacing: 0.06em;
   }
+  .bench-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+    gap: 12px;
+    margin: 20px 0;
+  }
+  .bench-links a {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--text);
+  }
+  .bench-links a:hover, .bench-links a:focus-visible { border-color: #ff713e; }
+  .bench-links span { font-size: 14px; color: var(--text-soft); line-height: 1.5; }
   .proj-card p {
     font-size: 14px;
     line-height: 1.65;
@@ -2143,6 +2160,24 @@
           <a class="proj-tag" style="text-decoration:underline;padding:12px" href="./lag-at-bat/">Play a round →</a>
           <a class="proj-tag" style="text-decoration:underline;padding:12px" href="https://github.com/BryanBarzola7/BryanBarzola7.github.io/tree/main/lag-at-bat">View code</a>
         </div>
+      </article>
+
+      <article class="proj-card reveal-up" style="grid-column:1/-1">
+        <div class="proj-num">/ 05</div>
+        <h3>Bench Notes</h3>
+        <div class="proj-meta">Computer engineering · 8 interactive simulations</div>
+        <p>What happens if the clocks drift apart? What if I double the buffer? Pick an experiment and mess with the settings.</p>
+        <div class="bench-links">
+          <a href="./bench/#alias"><strong>Ghost tones ↗</strong><span>Watch a 7 kHz signal turn into 1 kHz.</span></a>
+          <a href="./bench/#uart"><strong>Baud drift ↗</strong><span>See what the receiver reads when the clocks disagree.</span></a>
+          <a href="./bench/#bounce"><strong>Switch chatter ↗</strong><span>Get five clicks out of one button press, then fix it.</span></a>
+          <a href="./bench/#adder"><strong>Carry chain ↗</strong><span>Find out where the extra bit goes when you add 255 and 1.</span></a>
+          <a href="./bench/#cache"><strong>Cache collisions ↗</strong><span>Get more hits without adding a single cache line.</span></a>
+          <a href="./bench/#queue"><strong>Packet pileup ↗</strong><span>Trade packet loss for a longer wait in the queue.</span></a>
+          <a href="./bench/#array"><strong>Beam steering ↗</strong><span>Aim a radio beam by shifting the phase at each antenna.</span></a>
+          <a href="./bench/#rover"><strong>Rover tracks ↗</strong><span>Steer a robot using just two motor speeds.</span></a>
+        </div>
+        <a class="proj-tag" style="text-decoration:underline;padding:12px;display:inline-block" href="https://github.com/BryanBarzola7/BryanBarzola7.github.io/tree/main/bench">Code &amp; tests</a>
       </article>
     </div>
   </div>
