@@ -1,0 +1,36 @@
+# Bryan Barzola · Computer Engineering
+
+[Portfolio](https://bryanbarzola7.github.io/) · [Bench Notes](https://bryanbarzola7.github.io/bench/) · [Play Lag at Bat](https://bryanbarzola7.github.io/lag-at-bat/)
+
+I’m Bryan, a computer engineering grad from Stevens. I like networks, hardware, and baseball. That last one explains why there’s a batting cage in here.
+
+## Lag at Bat
+
+**[Take ten swings](https://bryanbarzola7.github.io/lag-at-bat/)** · [Game code](./lag-at-bat/)
+
+Start at 0 ms, then switch to Hotel Wi-Fi. The game adds a different delay to every swing and tells you how early or late you were. For once, you can actually blame the Wi-Fi.
+
+## Bench Notes
+
+Eight small simulations you can run in a browser. If you only try one, open **[Packet Pileup](https://bryanbarzola7.github.io/bench/#queue)** and hit **Fit the whole burst**. The drop counter goes to zero. Now look at the wait time.
+
+| Project | Field | Try this |
+| --- | --- | --- |
+| [Packet Pileup](https://bryanbarzola7.github.io/bench/#queue) | Networking | Find the smallest buffer that handles a burst without dropping packets. |
+| [Beam Steering](https://bryanbarzola7.github.io/bench/#array) | Wireless | Aim at 30° and see why a second beam shows up at −30°. |
+| [Cache Collisions](https://bryanbarzola7.github.io/bench/#cache) | Computer architecture | Turn 16 misses into 14 hits with the same eight cache lines. |
+| [Rover Tracks](https://bryanbarzola7.github.io/bench/#rover) | Robotics | Get the rover to spin in place using just the wheel speeds. |
+| [Baud Drift](https://bryanbarzola7.github.io/bench/#uart) | Embedded systems | Send a byte at 9600 baud and read it at 8000. |
+| [Ghost Tones](https://bryanbarzola7.github.io/bench/#alias) | Signal processing | Make 7 kHz and 1 kHz produce the same samples. |
+| [Switch Chatter](https://bryanbarzola7.github.io/bench/#bounce) | Digital electronics | Turn five rising edges into one button press. |
+| [Carry Chain](https://bryanbarzola7.github.io/bench/#adder) | Digital logic | Compare 127 + 1 with 255 + 1 and watch the overflow and carry flags. |
+
+## Under the hood
+
+The [engineering models](./bench/models.js) are separate from the [plots and controls](./bench/bench.js). The [game](./lag-at-bat/index.html) fits in a single HTML file.
+
+Open `bench/index.html` or `lag-at-bat/index.html` locally. No packages to install. To run the [model tests](./bench/test.js) from the repo root with Node.js 20 or newer, use
+
+```sh
+node --test bench/test.js
+```
