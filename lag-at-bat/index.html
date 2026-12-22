@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lag at Bat • Bryan Barzola</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0c1020;color:#fff3d7;font:16px system-ui}
+main{width:min(94%,880px);margin:4vh auto}
+header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+a{color:inherit}
+nav,footer,small,button,.row{font:bold clamp(11px,2vw,15px) monospace;text-transform:uppercase;letter-spacing:.06em}
+nav,footer,small{color:#afaecd}
+h1{font:italic 1000 clamp(36px,7vw,74px)/1 system-ui;letter-spacing:-.065em;margin:.35em 0}
+i{color:#ff835e}
+button{cursor:pointer;color:inherit;border:1px solid #555773;background:#1d2039;padding:12px;border-radius:7px;touch-action:manipulation}
+[aria-pressed=true]{background:#ff835e;color:#101427;border-color:transparent}
+button:disabled{cursor:default}
+.row{padding:15px 3%;background:#202440;border-radius:12px 12px 0 0}
+b{color:#adffbe}
+canvas{width:100%;display:block;image-rendering:pixelated;touch-action:manipulation;cursor:pointer}
+section{background:#191c32;border-radius:0 0 12px 12px;text-align:center;padding:16px}
+strong{font-size:clamp(17px,3vw,24px)}
+p{margin:6px 0 16px;color:#c5c6df}
+#action{background:#acffbd;color:#101327;width:100%;font-size:18px;box-shadow:0 4px #549f81}
+#action:active{transform:translateY(2px)}
+footer{margin-top:20px}
+@media(max-width:620px){header{display:block;margin-bottom:15px}main{margin-top:20px}button{padding:10px}}
+</style>
+<main>
+<nav><a href="../#projects">← Bryan Barzola</a>Hudson River Arcade / 01</nav>
+<header><h1>LAG <i>AT</i> BAT</h1>
+<div id="modes" aria-label="Added input delay" role="group">
+<button aria-pressed="true">0 ms</button>
+<button aria-pressed="false">90 ms</button>
+<button aria-pressed="false">180 ms</button>
+<button aria-pressed="false">Hotel Wi-Fi</button>
+</div></header>
+<div class="row"><span>Pitch <b id="count">0/10</b></span><span>HR <b id="runs">0</b></span><span>Lag <b id="lag">0 ms</b></span><span>Best <b id="best">–</b></span></div>
+<canvas width="440" height="178" aria-label="Ballpark at sunset. Swing when the ball reaches the yellow stripe on the right."></canvas>
+<section>
+<div aria-live="polite"><strong id="call">Can you hit a fastball on hotel Wi-Fi?</strong>
+<p id="tip">Swing as the ball crosses the yellow stripe. More lag? Swing earlier.</p></div>
+<button id="action">Start round</button>
+</section>
+<footer><span>Tap the field or press space</span><button id="reset">Reset</button><a href="https://github.com/BryanBarzola7/BryanBarzola7.github.io/tree/main/lag-at-bat">Source ↗</a></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+const field = document.querySelector('canvas')
+const ctx = field.getContext('2d')
+const modes = [...$('modes').children]
+let mode = 0, pitch, runs, delay, state, start, duration, swing, resultTime, homer
+const target = 360
+const key = () => 'lag-at-bat.v1.' + mode
+
+// Paint the stands once. A fixed seed keeps the city lights still.
+function rect(x,y,w,h,color) {
+  ctx.fillStyle = color
+  ctx.fillRect(Math.round(x),Math.round(y),w,h)
+}
+function stadium(){
+  let seed = 74
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  const sky = ctx.createLinearGradient(0,0,0,100)
+  ;['#372973','#9356a2','#ff8076','#ffc77a'].forEach((color,i)=>sky.addColorStop(i/3,color))
+  rect(0,0,440,110,sky)
+  for(let i=0;i<65;i++) rect(random()*440,random()*48,1,1,'#ffe8ca')
+  for(let y=-24;y<=24;y++){
+    const r=Math.round(Math.sqrt(576-y*y))
+    if(y<6 || y%5) rect(282-r,52+y,2*r,1,'#ffe798')
+  }
+  for(let x=0;x<440;x+=10){
+    const top=50+Math.floor(random()*38)
+    rect(x,top,11,50,'#493263')
+    for(let y=top+4;y<90;y+=5) if(random()>.45) rect(x+2,y,4,2,'#ffab83')
+  }
+  const ink='#161932'
+  for(const x of [50,390]){
+    rect(x-2,27,4,68,ink)
+    rect(x-17,16,34,16,ink)
+    for(let i=0;i<10;i++)rect(x-14+i%5*6,19+Math.floor(i/5)*6,4,4,'#fffbd5')
+  }
+  rect(0,87,440,38,ink)
+  for(let i=0;i<920;i++) rect(random()*440,90+random()*17,2,2,['#754773','#ff916b','#5d6996','#fac583'][i%4])
+  rect(0,109,440,2,'#ffc566')
+  rect(0,125,440,53,'#27837c')
+  for(let i=0;i<440;i+=64)rect(i,125,32,53,'#21746f')
+  rect(0,148,440,19,'#b65e51')
+  rect(0,148,440,3,'#e78f69')
+  rect(352,152,17,3,'#fff5d6')
+  rect(target-2,94,4,54,'#ffde57')
+  for(let j=0;j<4;j++)rect(target-6+j,88+j,13-2*j,1,'#ffde57')
+  return ctx.getImageData(0,0,440,178)
+}
+const backdrop=stadium()
+function draw(now){
+  ctx.putImageData(backdrop,0,0)
+  // Two tiny uniforms, facing home plate and the mound.
+  for(const [x,d,shirt] of [[43,1,'#ff7358'],[388,-1,'#acffbd']]){
+    ctx.save()
+    ctx.translate(x,149)
+    ctx.scale(d,1)
+    rect(-8,-16,6,16,'#faf2db')
+    rect(3,-16,6,16,'#faf2db')
+    rect(-9,-3,10,4,'#171730')
+    rect(3,-3,10,4,'#171730')
+    rect(-8,-31,17,16,shirt)
+    rect(-6,-43,13,12,'#cb7851')
+    rect(3,-40,2,3,'#151329')
+    rect(-8,-48,14,6,shirt)
+    rect(-8,-43,20,3,shirt)
+    rect(6,-28,9,6,'#f1ac72')
+    if(d===-1){
+      ctx.translate(13,-25)
+      ctx.rotate(-2.12+2.8*Math.max(0,1-Math.abs(now-swing)/145))
+      rect(0,-1,12,3,'#ffbb71')
+      rect(10,-2,22,5,'#ffe5ab')
+    }
+    ctx.restore()
+  }
+  let x=60,y=124
+  if(state==='flight'){
+    const t=(now-start)/duration
+    x+=300*t
+    y-=48*t*(1-t)
+  }else if(state==='result'){
+    const t=(now-resultTime)/500
+    x=homer?target-300*t:target+220*t
+    y=homer?124-260*t+85*t*t:124+20*t
+  }
+  rect(x-5,y-3,10,7,'#171532')
+  rect(x-3,y-5,7,10,'#171532')
+  rect(x-4,y-2,8,5,'#fff9dc')
+  rect(x-2,y-4,5,9,'#fff9dc')
+  rect(x-1,y-2,2,3,'#ff705e')
+}
+function message(title,help,button){
+  $('call').textContent=title
+  $('tip').textContent=help
+  $('action').textContent=button
+}
+function reset(){
+  pitch=runs=0
+  state='idle'
+  swing=Infinity
+  $('count').textContent='0/10'
+  $('runs').textContent=0
+  $('lag').textContent=mode===3?'? ms':mode*90+' ms'
+  $('best').textContent='–'
+  try { $('best').textContent=localStorage.getItem(key())??'–' } catch {}
+  modes.forEach((el,i)=>{
+    el.disabled=false
+    el.setAttribute('aria-pressed',i===mode)
+  })
+  message('Can you hit a fastball on hotel Wi-Fi?', 'Swing as the ball crosses the yellow stripe. More lag? Swing earlier.', 'Start round')
+  draw(0)
+}
+function finish(now){
+  state='result'
+  resultTime=now
+  const error=Math.round(swing-start-duration)
+  homer=Math.abs(error)<=35
+  if(homer) runs++
+  $('runs').textContent=runs
+  const timing=error===Infinity?'Took the pitch':error===0?'Right on time':Math.abs(error)+' ms '+(error<0?'early':'late')
+  const last=pitch===10
+  if(last){
+    const best=Math.max(runs,Number($('best').textContent)||0)
+    $('best').textContent=best
+    try { localStorage.setItem(key(),best) } catch {}
+  }
+  const verdict=homer?'Gone!':'Strike.'
+  message(last?runs+'/10 home runs':verdict,(last?verdict+' ':'')+timing+' · '+delay+' ms added lag',last?'Play again':'Next pitch')
+}
+function frame(now){
+  if(state==='flight' && now>=start+duration && (now>=swing || (swing===Infinity && now>=start+duration+100))) finish(now)
+  draw(now)
+  if(state==='flight'||(state==='result' && now-resultTime<600)) requestAnimationFrame(frame)
+}
+function play(){
+  const now=performance.now()
+  if(state==='flight'){
+    if(swing===Infinity && now<=start+duration+100){
+      swing=now+delay
+      $('action').textContent='Swing locked'
+    }
+    return
+  }
+  if(state==='result' && now-resultTime<160) return
+  if(pitch===10) reset()
+  pitch++
+  modes.forEach(el=>el.disabled=true)
+  delay=mode===3?Math.floor(Math.random()*241):mode*90
+  $('lag').textContent=delay+' ms'
+  $('count').textContent=pitch+'/10'
+  state='ready'
+  message('Pitch '+pitch,'Added delay this pitch is '+delay+' ms.','Get ready…')
+  swing=Infinity
+  draw(now)
+  clearTimeout(timer)
+  timer=setTimeout(()=>{
+    start=performance.now()
+    duration=700+Math.random()*350
+    state='flight'
+    $('action').textContent='Swing!'
+    requestAnimationFrame(frame)
+  },850)
+}
+let timer
+function act(){ if(state!=='ready') play() }
+modes.forEach((el,i)=>el.onclick=()=>{mode=i;reset();$('action').focus()})
+$('reset').onclick=()=>{clearTimeout(timer);reset();$('action').focus()}
+$('action').onclick=field.onclick=act
+document.addEventListener('keydown',event=>{
+  if(event.code!=='Space'||modes.includes(event.target)||event.target===$('reset'))return
+  event.preventDefault()
+  if(!event.repeat)act()
+})
+reset()
+</script>
+</html>
