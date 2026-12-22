@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DNS Time Machine · Bryan Barzola</title><style>:root{--accent:#86e8bc}*{box-sizing:border-box}body{margin:0;background:#0c1524;color:#e8edf7;font:16px/1.5 system-ui,sans-serif}main{width:min(94%,1060px);margin:24px auto}header,footer,.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header,footer,small{font:13px monospace;color:#b1c2da}a{color:#b5d7ff;text-underline-offset:4px}h1{font-size:clamp(38px,7vw,70px);line-height:1.05;letter-spacing:-.055em;margin:24px 0 8px}p{color:#b1c2da;max-width:75ch}section{background:#172539;border:1px solid #32465f;border-radius:14px;padding:18px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px}label{display:block;font-weight:600}input[type=range],select{width:100%;accent-color:var(--accent);margin:10px 0}select,button{background:#253951;color:#fff;border:1px solid #58718e;border-radius:7px;padding:9px;font:inherit;cursor:pointer}button:hover{border-color:var(--accent)}button.primary{background:var(--accent);color:#112032;border-color:var(--accent);font-weight:650}button:disabled{opacity:.45;cursor:default}canvas{display:block;width:100%;background:#101e30;border-radius:10px}output{color:var(--accent);font:600 17px monospace}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:15px 0}.stats div{border-top:1px solid #384a65;padding:10px 0}.stats b{font-size:25px;color:var(--accent)}.step{border-left:5px solid #ff9d86;padding:12px;margin:8px 0;background:#23344b;border-radius:6px}.step.ok{border-color:#86e8bc}.step span{display:block;color:#b1c2da;font-size:14px}.controls label{padding:8px;border-radius:6px;background:#1d3047}.controls label input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}.card{padding:12px;background:#20354d;border-radius:8px}.card strong{font-size:18px}.card span{display:block;color:#becde0}.caches{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}.caches div{padding:10px;border-radius:7px;background:#22344d}.caches .old{border-left:4px solid #ff9d86}.caches .new{border-left:4px solid #86e8bc}@media(max-width:600px){section{padding:12px}main{margin-top:14px}}</style></head><body><main><header><a href="https://bryanbarzola7.github.io/#projects">← Bryan Barzola</a><a href="https://github.com/BryanBarzola7/dns-time-machine">Code and tests</a></header><h1>DNS Time Machine</h1><p>Migrate an application to a new IP address. Can you avoid sending customers to the old server?</p>
+<section><div class="grid"><label>DNS TTL (s) <output id="ttl-val"></output><input type="range" id="ttl" min="5" max="120" step="5" value="60"></label>
+<label>Resolver cohorts <output id="resolvers-val"></output><input type="range" id="resolvers" min="6" max="30" value="18"></label>
+<label>Cutover (s) <output id="cutover-val"></output><input type="range" id="cutover" min="30" max="150" step="10" value="90"></label></div>
+<div class="bar"><button class="primary" id="play">Play timeline</button><output id="time-val"></output></div><label>Time<input type="range" id="time" min="0" max="240" value="90"></label></section>
+<section><p>Orange: requests to old IP · Green: requests to new IP · Blue line: upstream lookups. Dashed line: planned cutover.</p><canvas width="960" height="290" aria-label="DNS answers and resolver refreshes over time"></canvas><div class="stats" id="stats" aria-live="polite"></div><div id="cohorts" class="caches"></div></section>
+<p>Old address 192.0.2.10, new address 192.0.2.20. Each cohort asks once every 15 seconds, staggered by its index. Resolver caches respect a fixed positive TTL and never prefetch. The graph shows responses, not real network traffic.</p><footer>Cloud networking lab · Local simulation</footer></main><script>
+// One recursive resolver per cohort, no prefetch, positive A records only.
+// Querying an expired cache entry refreshes it from the authoritative record.
+function resolve(cache, now, ttl, cutover) {
+  if(cache&&now<cache.expires)return {...cache,hit:true};
+  return {address:now<cutover?'old':'new',expires:now+ttl,hit:false};
+}
+function simulate({ttl=60,resolvers=18,queryEvery=15,cutover=90,seconds=240}={}) {
+  const cache=Array(resolvers).fill(null),samples=[];
+  let upstream=0,oldAfter=0,after=0;
+  for(let now=0;now<=seconds;now++){
+    let old=0,fresh=0,hits=0,misses=0;
+    for(let i=0;i<resolvers;i++){
+      if(now%queryEvery!==i%queryEvery)continue;
+      const r=resolve(cache[i],now,ttl,cutover);cache[i]=r;
+      if(r.hit)hits++;else{misses++;upstream++;}
+      if(r.address==='old')old++;else fresh++;
+      if(now>=cutover){after++;if(r.address==='old')oldAfter++;}
+    }
+    samples.push({now,old,fresh,hits,misses,oldCached:cache.filter(c=>c&&c.address==='old'&&now<c.expires).length});
+  }
+  return {samples,upstream,oldAfter,after,cache};
+}
+if(typeof module!=='undefined')module.exports={resolve,simulate};
+</script><script>
+const $=id=>document.getElementById(id);
+const ctx=document.querySelector('canvas').getContext('2d');
+const val=id=>+$(id).value;
+let timer;
+function draw(){
+ const settings={ttl:val('ttl'),resolvers:val('resolvers'),cutover:val('cutover')};
+ for(const id of Object.keys(settings))$(id+'-val').textContent=settings[id];
+ const time=val('time');$('time-val').textContent='t = '+time+' s';
+ const all=simulate(settings),r=simulate({...settings,seconds:time});
+ const x=t=>40+t/240*890,max=Math.ceil(settings.resolvers/15),y=n=>247-n*195/max;
+ ctx.clearRect(0,0,960,290);
+ ctx.font='15px monospace';ctx.textAlign='center';
+ for(let t=0;t<=240;t+=30){ctx.strokeStyle='#32465f';ctx.beginPath();ctx.moveTo(x(t),35);ctx.lineTo(x(t),247);ctx.stroke();ctx.fillStyle='#c5d5e8';ctx.fillText(t+'s',x(t),273);}
+ for(const s of all.samples){
+  const a=x(s.now);ctx.fillStyle='#ff9d86';ctx.fillRect(a,y(s.old),3,247-y(s.old));
+  ctx.fillStyle='#86e8bc';ctx.fillRect(a,y(s.old+s.fresh),3,y(s.old)-y(s.old+s.fresh));
+ }
+ ctx.strokeStyle='#79afff';ctx.beginPath();all.samples.forEach((s,i)=>i?ctx.lineTo(x(s.now),y(s.misses)):ctx.moveTo(x(s.now),y(s.misses)));ctx.stroke();
+ ctx.strokeStyle='#ffd98f';ctx.setLineDash([7,6]);ctx.beginPath();ctx.moveTo(x(settings.cutover),20);ctx.lineTo(x(settings.cutover),247);ctx.stroke();ctx.setLineDash([]);
+ ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x(time),10);ctx.lineTo(x(time),247);ctx.stroke();ctx.lineWidth=1;
+ $('stats').innerHTML=[['Upstream queries',r.upstream],['Old replies since cutover',r.oldAfter],['Old cached IPs',r.samples.at(-1).oldCached],['Total queries since cutover',r.after]].map(([k,v])=>'<div><small>'+k+'</small><br><b>'+v+'</b></div>').join('');
+ $('cohorts').innerHTML=r.cache.map((c,i)=>{const valid=c&&c.expires>time;return '<div class="'+(valid?c.address:'')+'"><small>Resolver '+(i+1)+'</small><br>'+(valid?(c.address==='old'?'OLD IP':'NEW IP')+' · '+(c.expires-time)+'s':'Expired / empty')+'</div>';}).join('');
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play timeline';}
+$('play').onclick=()=>{if(timer)return stop();if(val('time')>=240)$('time').value=0;$('play').textContent='Pause';timer=setInterval(()=>{$('time').value=Math.min(240,val('time')+2);draw();if(val('time')===240)stop();},65);};
+document.querySelectorAll('input').forEach(e=>e.oninput=draw);draw();
+</script></body></html>
