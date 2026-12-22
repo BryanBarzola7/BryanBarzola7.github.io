@@ -4,6 +4,12 @@
 
 I’m Bryan, a computer engineering grad from Stevens. I like networks, hardware, and baseball. That last one explains why there’s a batting cage in here.
 
+## Cloud networking challenges
+
+- [VPC Escape Room](https://bryanbarzola7.github.io/vpc-escape-room/) — five troubleshooting incidents involving routes, NAT, security groups and stateless ACLs. [Source](https://github.com/BryanBarzola7/vpc-escape-room).
+- [DNS Time Machine](https://bryanbarzola7.github.io/dns-time-machine/) — play through an application IP migration and experiment with recursive resolver TTL caches. [Source](https://github.com/BryanBarzola7/dns-time-machine).
+- [Load Balancer Arcade](https://bryanbarzola7.github.io/balancer-arcade/) — keep requests flowing during a backend failure while comparing dispatch algorithms. [Source](https://github.com/BryanBarzola7/balancer-arcade).
+
 ## Distributed systems and infrastructure labs
 
 - [Retry Storm](https://bryanbarzola7.github.io/retry-storm/) — Simulate a service outage and compare fixed retries with exponential backoff and jitter. [Source](https://github.com/BryanBarzola7/retry-storm).
