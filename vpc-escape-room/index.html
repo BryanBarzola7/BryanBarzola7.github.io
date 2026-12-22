@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VPC Escape Room · Bryan Barzola</title><style>:root{--accent:#7fdef4}*{box-sizing:border-box}body{margin:0;background:#0c1524;color:#e8edf7;font:16px/1.5 system-ui,sans-serif}main{width:min(94%,1060px);margin:24px auto}header,footer,.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header,footer,small{font:13px monospace;color:#b1c2da}a{color:#b5d7ff;text-underline-offset:4px}h1{font-size:clamp(38px,7vw,70px);line-height:1.05;letter-spacing:-.055em;margin:24px 0 8px}p{color:#b1c2da;max-width:75ch}section{background:#172539;border:1px solid #32465f;border-radius:14px;padding:18px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px}label{display:block;font-weight:600}input[type=range],select{width:100%;accent-color:var(--accent);margin:10px 0}select,button{background:#253951;color:#fff;border:1px solid #58718e;border-radius:7px;padding:9px;font:inherit;cursor:pointer}button:hover{border-color:var(--accent)}button.primary{background:var(--accent);color:#112032;border-color:var(--accent);font-weight:650}button:disabled{opacity:.45;cursor:default}canvas{display:block;width:100%;background:#101e30;border-radius:10px}output{color:var(--accent);font:600 17px monospace}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:15px 0}.stats div{border-top:1px solid #384a65;padding:10px 0}.stats b{font-size:25px;color:var(--accent)}.step{border-left:5px solid #ff9d86;padding:12px;margin:8px 0;background:#23344b;border-radius:6px}.step.ok{border-color:#86e8bc}.step span{display:block;color:#b1c2da;font-size:14px}.controls label{padding:8px;border-radius:6px;background:#1d3047}.controls label input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}.card{padding:12px;background:#20354d;border-radius:8px}.card strong{font-size:18px}.card span{display:block;color:#becde0}.caches{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}.caches div{padding:10px;border-radius:7px;background:#22344d}.caches .old{border-left:4px solid #ff9d86}.caches .new{border-left:4px solid #86e8bc}@media(max-width:600px){section{padding:12px}main{margin-top:14px}}</style></head><body><main><header><a href="https://bryanbarzola7.github.io/#projects">← Bryan Barzola</a><a href="https://github.com/BryanBarzola7/vpc-escape-room">Code and tests</a></header><h1>VPC Escape Room</h1><p>Five incidents. Fix the route or policy, then run a packet trace.</p>
+<section><div class="bar"><strong id="mission"></strong><small id="progress"></small></div><p id="target"></p>
+<div class="grid controls">
+<label>Default route<select id="route"><option value="none">No default route</option><option value="igw">Internet gateway</option><option value="nat">NAT gateway</option></select></label>
+<label><input type="checkbox" id="blackhole"> Blackhole 198.51.100.0/24</label>
+<label><input type="checkbox" id="nat"> NAT uplink healthy</label>
+<label><input type="checkbox" id="sg"> Security groups allow request</label>
+<label><input type="checkbox" id="acl"> Outbound ACL allows request</label>
+<label><input type="checkbox" id="returnAcl"> Return ACL allows ephemeral port</label>
+</div><p><button class="primary" id="run">Trace packet</button> <button id="reset">Reset incident</button> <button id="next" disabled>Next incident</button></p></section>
+<section><div class="bar"><strong>Packet trace</strong><output id="score"></output></div><div id="trace" aria-live="polite"></div></section>
+<p>The VPC is 10.0.0.0/16 and the source is a private IPv4 instance. Security groups are modeled as a combined stateful request gate. ACLs are modeled as separate stateless request and reply gates. This is a simplified lab, not an AWS policy parser.</p><footer>Cloud networking lab · Local simulation</footer></main><script>
+// Toy IPv4 VPC. A packet must satisfy routing, gateway and policy checks.
+function ipv4(s) {
+  const parts=s.split('.');
+  if(parts.length!==4||parts.some(p=>!/^\d{1,3}$/.test(p)||+p>255))throw Error('Invalid IPv4 address');
+  return parts.reduce((n,p)=>(n*256+Number(p))>>>0,0);
+}
+function matches(address,cidr) {
+  const [network,bits,...extra]=cidr.split('/');
+  if(extra.length||!/^\d{1,2}$/.test(bits)||+bits>32)throw Error('Invalid CIDR');
+  const mask=+bits===0?0:(0xffffffff << (32-Number(bits)))>>>0;
+  return (ipv4(address)&mask)===(ipv4(network)&mask);
+}
+function lookup(address,routes) {
+  return routes.filter(r=>matches(address,r.cidr)).sort((a,b)=>+b.cidr.split('/')[1]-+a.cidr.split('/')[1])[0]??null;
+}
+const missions=[
+  {name:'Private server cannot fetch updates',target:'198.51.100.10',port:443,sourcePublic:false,route:'igw',nat:true,sg:true,acl:true,returnAcl:true,blackhole:false},
+  {name:'The database is unreachable',target:'10.0.2.10',port:5432,sourcePublic:false,route:'nat',nat:true,sg:false,acl:true,returnAcl:true,blackhole:false},
+  {name:'HTTPS connects but replies disappear',target:'198.51.100.10',port:443,sourcePublic:false,route:'nat',nat:true,sg:true,acl:true,returnAcl:false,blackhole:false},
+  {name:'One destination is blackholed',target:'198.51.100.10',port:443,sourcePublic:false,route:'nat',nat:true,sg:true,acl:true,returnAcl:true,blackhole:true},
+  {name:'NAT gateway lost its uplink',target:'198.51.100.10',port:443,sourcePublic:false,route:'nat',nat:false,sg:true,acl:true,returnAcl:true,blackhole:false}
+];
+function trace(config) {
+  const routes=[{cidr:'10.0.0.0/16',via:'local'}];
+  if(config.route!=='none')routes.push({cidr:'0.0.0.0/0',via:config.route});
+  if(config.blackhole)routes.push({cidr:'198.51.100.0/24',via:'blackhole'});
+  const result=[];
+  const step=(name,ok,detail)=>{result.push({name,ok,detail});return ok;};
+  const route=lookup(config.target,routes);
+  if(!step('Route table',!!route&&route.via!=='blackhole',route?route.cidr+' → '+route.via:'No matching route'))return result;
+  if(!step('Gateway',route.via==='local'||(route.via==='igw'?config.sourcePublic:config.nat),route.via==='local'?'Within the VPC':route.via==='igw'?'Internet gateway requires a public IPv4 mapping':'NAT gateway needs a working internet-facing path'))return result;
+  if(!step('Security groups',config.sg,'Outbound client and inbound destination rule for TCP '+config.port+'; reply is stateful'))return result;
+  if(!step('Outbound network ACL',config.acl,'Stateless allow rule for TCP '+config.port))return result;
+  step('Return network ACL',config.returnAcl,'Stateless reply rule for ephemeral destination port 49152');
+  return result;
+}
+function solved(config){const r=trace(config);return r.length===5&&r.every(s=>s.ok);}
+if(typeof module!=='undefined')module.exports={ipv4,matches,lookup,trace,solved,missions};
+</script><script>
+const $=id=>document.getElementById(id);
+const fields=['blackhole','nat','sg','acl','returnAcl'];
+let index=0,checks=0;
+const victories=new Set();
+function config(){return {...missions[index],route:$('route').value,...Object.fromEntries(fields.map(id=>[id,$(id).checked]))};}
+function load(){
+ const m=missions[index];checks=0;
+ $('mission').textContent=m.name;
+ $('progress').textContent='Incident '+(index+1)+' of '+missions.length;
+ $('target').textContent='10.0.1.5 → '+m.target+':'+m.port+' (TCP)';
+ $('route').value=m.route;
+ fields.forEach(id=>$(id).checked=m[id]);
+ $('trace').textContent='Run the trace to find the first failure.';
+ $('next').disabled=true;
+ score();
+}
+function score(){$('score').textContent=victories.size+'/'+missions.length+' fixed';}
+$('run').onclick=()=>{
+ const c=config(),r=trace(c);checks++;
+ $('trace').replaceChildren();
+ for(const s of r){
+  const row=document.createElement('div');row.className='step'+(s.ok?' ok':'');
+  row.textContent=(s.ok?'PASS  ':'BLOCK  ')+s.name;
+  const detail=document.createElement('span');detail.textContent=s.detail;row.append(detail);$('trace').append(row);
+ }
+ if(solved(c)){
+  victories.add(index);score();
+  const message=document.createElement('p');message.textContent='Connection restored in '+checks+' trace'+(checks===1?'':'s')+'.';$('trace').append(message);
+  $('next').disabled=index===missions.length-1;
+ }
+};
+$('next').onclick=()=>{if(index<missions.length-1){index++;load();}};
+$('reset').onclick=load;
+for(const id of ['route',...fields])$(id).onchange=()=>{$('trace').textContent='Configuration changed. Run the trace again.';$('next').disabled=true;};
+load();
+</script></body></html>
