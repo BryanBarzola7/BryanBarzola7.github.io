@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fabric Failover · Bryan Barzola</title><style>*{box-sizing:border-box}body{margin:0;background:#0e1724;color:#dde6f2;font:16px/1.5 system-ui}main{max-width:1040px;width:94%;margin:30px auto}a{color:#9ed6ff}header{display:flex;justify-content:space-between;flex-wrap:wrap;font:13px monospace}h1{font-size:clamp(36px,6vw,65px);letter-spacing:-.06em;margin:20px 0 4px}p{color:#bccbe0;max-width:75ch}section{border:1px solid #34465f;border-radius:12px;background:#172337;padding:16px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}label{display:block}input,select{width:100%;margin:7px 0;accent-color:#72dbb6}select,button{font:inherit;background:#23364d;color:#fff;border:1px solid #59718c;border-radius:6px;padding:8px;cursor:pointer}button[aria-pressed=true]{background:#ae442e;color:white}canvas{width:100%;display:block;border-radius:8px;background:#101c2c}small{color:#aabbcf}b{color:#7fe6bf;font:600 22px monospace}.stats{display:flex;flex-wrap:wrap;gap:20px}.stats div{min-width:95px}footer{font:13px monospace;margin:24px 0}.controls label span{float:right;color:#7fe6bf}</style><main><header><a href="https://bryanbarzola7.github.io/#projects">← Bryan Barzola</a><a href="https://github.com/BryanBarzola7/fabric-failover">Source & tests</a></header><h1>Fabric Failover</h1><p>Pull a spine or a cable. Try to keep rack A talking to rack D.</p><section>
+<div class="controls"><label>Offered traffic (Gb/s) <span id="load-val"></span><input id="load" type="range" min="0" max="100" value="50" step="5"></label></div>
+<div class="grid" id="spines"></div><p><button id="restore">Restore all links</button></p>
+</section><section><p>Green: shortest-path links · Blue: available links · Orange: disabled links. Click a line to toggle its cable.</p><canvas width="960" height="340" aria-label="Leaf spine topology with highlighted paths"></canvas><div id="cables" class="grid"></div><div class="stats" aria-live="polite" id="stats"></div></section><p>Each link is 25 Gb/s. Capacity is an upper bound based on distinct first hops; routing convergence, shared links and flow hashing may reduce real throughput. The graph recomputes all shortest paths after each failure.</p><footer>Simulation · Local processing · No live services</footer></main><script>
+// Equal-cost shortest paths in a small undirected leaf-spine fabric.
+const nodes=['rack-a','rack-b','rack-c','rack-d','spine-1','spine-2','spine-3'];
+const links=nodes.slice(0,4).flatMap(leaf=>nodes.slice(4).map(spine=>[leaf,spine]));
+const linkId=(a,b)=>[a,b].sort().join('/');
+function routes({source='rack-a',target='rack-d',downNodes=[],downLinks=[]}={}) {
+  const off=new Set(downNodes), cut=new Set(downLinks);
+  if(off.has(source)||off.has(target))return [];
+  const adjacency=new Map(nodes.map(n=>[n,[]]));
+  for(const [a,b] of links)if(!off.has(a)&&!off.has(b)&&!cut.has(linkId(a,b))){
+    adjacency.get(a).push(b);adjacency.get(b).push(a);
+  }
+  const queue=[[source]], found=[];
+  let length=Infinity;
+  for(let i=0;i<queue.length;i++){
+    const path=queue[i];
+    if(path.length>length)break;
+    const last=path.at(-1);
+    if(last===target){length=path.length;found.push(path);continue;}
+    for(const n of adjacency.get(last))if(!path.includes(n))queue.push([...path,n]);
+  }
+  return found;
+}
+function assess(settings) {
+  const paths=routes(settings);
+  // First-hop links are 25 Gb/s each. Equal-cost routes can share a link.
+  const firstHops=new Set(paths.map(p=>p[1]).filter(Boolean));
+  const capacity=firstHops.size*25;
+  return {paths,capacity,spare:capacity-(settings.load||0)};
+}
+if(typeof module!=='undefined')module.exports={nodes,links,linkId,routes,assess};
+</script><script>
+const $=id=>document.getElementById(id);
+const ctx=document.querySelector('canvas').getContext('2d');
+const downNodes=new Set(),downLinks=new Set();
+const pos=Object.fromEntries(nodes.map((n,i)=>[n,i<4?[120+i*240,270]:[240+(i-4)*240,70]]));
+const buttons=[];
+function toggle(set,key){set.has(key)?set.delete(key):set.add(key);draw();}
+function button(parent,name,key,set){
+  const b=document.createElement('button');b.textContent=name;b.onclick=()=>toggle(set,key);
+  parent.append(b);buttons.push([b,set,key]);
+}
+for(const n of nodes.slice(4))button($('spines'),n,n,downNodes);
+for(const [a,b] of links)button($('cables'),a+' / '+b,linkId(a,b),downLinks);
+function draw(){
+  $('load-val').textContent=$('load').value;
+  const r=assess({downNodes:[...downNodes],downLinks:[...downLinks],load:+$('load').value});
+  const used=new Set(r.paths.flatMap(p=>p.slice(1).map((n,i)=>linkId(n,p[i]))));
+  ctx.clearRect(0,0,960,340);
+  for(const [a,b] of links){
+    const key=linkId(a,b),off=downLinks.has(key)||downNodes.has(a)||downNodes.has(b);
+    ctx.strokeStyle=off?'#c97755':used.has(key)?'#7fe6bf':'#58769e';ctx.lineWidth=used.has(key)?5:2;
+    ctx.beginPath();ctx.moveTo(...pos[a]);ctx.lineTo(...pos[b]);ctx.stroke();
+  }
+  for(const [n,[x,y]] of Object.entries(pos)){
+    ctx.fillStyle=downNodes.has(n)?'#ae442e':'#304c69';ctx.fillRect(x-70,y-27,140,54);
+    ctx.fillStyle='#fff';ctx.font='20px monospace';ctx.textAlign='center';ctx.fillText(n,x,y+7);
+  }
+  for(const [b,set,key] of buttons)b.setAttribute('aria-pressed',String(set.has(key)));
+  $('stats').innerHTML=[['Shortest paths',r.paths.length],['First-hop ceiling',r.capacity+' Gb/s'],['Spare',r.spare+' Gb/s'],['Reachability',r.paths.length?'Connected':'Isolated']].map(([k,v])=>'<div><small>'+k+'</small><br><b>'+v+'</b></div>').join('');
+}
+$('load').oninput=draw;$('restore').onclick=()=>{downLinks.clear();downNodes.clear();draw();};
+const canvas=document.querySelector('canvas');
+canvas.onclick=e=>{
+  const rect=canvas.getBoundingClientRect(),x=(e.clientX-rect.left)*960/rect.width,y=(e.clientY-rect.top)*340/rect.height;
+  let nearest=null,distance=12;
+  for(const [a,b] of links){
+    const [ax,ay]=pos[a],[bx,by]=pos[b],dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));
+    const d=Math.hypot(x-ax-t*dx,y-ay-t*dy);
+    if(d<distance){distance=d;nearest=linkId(a,b);}
+  }
+  if(nearest)toggle(downLinks,nearest);
+};draw();
+</script></html>
