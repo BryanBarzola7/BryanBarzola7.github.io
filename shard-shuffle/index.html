@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shard Shuffle · Bryan Barzola</title><style>*{box-sizing:border-box}body{margin:0;background:#0e1724;color:#dde6f2;font:16px/1.5 system-ui}main{max-width:1040px;width:94%;margin:30px auto}a{color:#9ed6ff}header{display:flex;justify-content:space-between;flex-wrap:wrap;font:13px monospace}h1{font-size:clamp(36px,6vw,65px);letter-spacing:-.06em;margin:20px 0 4px}p{color:#bccbe0;max-width:75ch}section{border:1px solid #34465f;border-radius:12px;background:#172337;padding:16px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}label{display:block}input,select{width:100%;margin:7px 0;accent-color:#72dbb6}select,button{font:inherit;background:#23364d;color:#fff;border:1px solid #59718c;border-radius:6px;padding:8px;cursor:pointer}button[aria-pressed=true]{background:#ae442e;color:white}canvas{width:100%;display:block;border-radius:8px;background:#101c2c}small{color:#aabbcf}b{color:#7fe6bf;font:600 22px monospace}.stats{display:flex;flex-wrap:wrap;gap:20px}.stats div{min-width:95px}footer{font:13px monospace;margin:24px 0}.controls label span{float:right;color:#7fe6bf}</style><main><header><a href="https://bryanbarzola7.github.io/#projects">← Bryan Barzola</a><a href="https://github.com/BryanBarzola7/shard-shuffle">Source & tests</a></header><h1>Shard Shuffle</h1><p>Take a cache node offline. How many objects lose their home?</p><section>
+<div class="grid controls">
+<label>Cache nodes <span id="nodes-val"></span><input id="nodes" type="range" min="2" max="12" value="5"></label>
+<label>Object count <span id="count-val"></span><input id="count" type="range" min="100" max="1000" value="300" step="100"></label>
+<label>Change<select id="action"><option value="remove">Remove last node</option><option value="add">Add a node</option></select></label>
+<label>Placement<select id="method"><option value="rendezvous">Rendezvous hashing</option><option value="modulo">Modulo hashing</option></select></label>
+</div></section><section><p>Each square represents a key. Orange keys move to a different node. Green keys keep their home.</p><canvas width="960" height="340" aria-label="Cache keys colored by whether they moved"></canvas><div class="stats" aria-live="polite" id="stats"></div></section><p>Rendezvous chooses the node with the highest hash of each key/node pair. Modulo maps a key to the remainder after division by node count. Both use a toy deterministic hash. Equal node weights and a single replica are assumed.</p><footer>Simulation · Local processing · No live services</footer></main><script>
+// FNV-1a followed by a small avalanche, for repeatable toy cache keys.
+function hash(s) {
+  let h=2166136261;
+  for(let i=0;i<s.length;i++) h=Math.imul(h^s.charCodeAt(i),16777619);
+  h ^= h>>>16;
+  h = Math.imul(h,0x85ebca6b);
+  h ^= h>>>13;
+  h = Math.imul(h,0xc2b2ae35);
+  return (h^(h>>>16))>>>0;
+}
+function assign(key,nodes,method) {
+  if(!nodes.length) throw Error('Need at least one node');
+  if(method==='modulo') return nodes[hash(key)%nodes.length];
+  return nodes.reduce((best,node)=>hash(key+'|'+node)>hash(key+'|'+best)?node:best);
+}
+function migrate({count=300,nodes=5,action='remove',method='rendezvous'}={}) {
+  const before=Array.from({length:nodes},(_,i)=>'cache-'+(i+1));
+  const after=action==='remove'?before.slice(0,-1):[...before,'cache-'+(nodes+1)];
+  const loads=Object.fromEntries(after.map(n=>[n,0]));
+  let moved=0;
+  const keys=Array.from({length:count},(_,i)=>{
+    const key='object-'+i, from=assign(key,before,method), to=assign(key,after,method);
+    loads[to]++;
+    if(from!==to)moved++;
+    return {key,from,to};
+  });
+  return {keys,loads,moved,after,before};
+}
+if(typeof module!=='undefined')module.exports={hash,assign,migrate};
+</script><script>
+const $=id=>document.getElementById(id);
+const ctx=document.querySelector('canvas').getContext('2d');
+function draw(){
+  for(const id of ['nodes','count'])$(id+'-val').textContent=$(id).value;
+  const r=migrate({nodes:+$('nodes').value,count:+$('count').value,action:$('action').value,method:$('method').value});
+  ctx.clearRect(0,0,960,340);
+  const cols=50,step=17;
+  r.keys.forEach((k,i)=>{ctx.fillStyle=k.from===k.to?'#7fe6bf':'#ff9973';ctx.fillRect(30+i%cols*step,8+Math.floor(i/cols)*16,14,13);});
+  $('stats').innerHTML=[['Moved',r.moved+'/'+r.keys.length],['Remap rate',(100*r.moved/r.keys.length).toFixed(1)+'%'],['Busiest node',Math.max(...Object.values(r.loads))+' keys'],['Active nodes',r.after.length]].map(([k,v])=>'<div><small>'+k+'</small><br><b>'+v+'</b></div>').join('');
+}
+document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',draw));draw();
+</script></html>
