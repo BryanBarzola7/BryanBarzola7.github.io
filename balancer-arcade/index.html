@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Load Balancer Arcade · Bryan Barzola</title><style>:root{--accent:#ffbe77}*{box-sizing:border-box}body{margin:0;background:#0c1524;color:#e8edf7;font:16px/1.5 system-ui,sans-serif}main{width:min(94%,1060px);margin:24px auto}header,footer,.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header,footer,small{font:13px monospace;color:#b1c2da}a{color:#b5d7ff;text-underline-offset:4px}h1{font-size:clamp(38px,7vw,70px);line-height:1.05;letter-spacing:-.055em;margin:24px 0 8px}p{color:#b1c2da;max-width:75ch}section{background:#172539;border:1px solid #32465f;border-radius:14px;padding:18px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px}label{display:block;font-weight:600}input[type=range],select{width:100%;accent-color:var(--accent);margin:10px 0}select,button{background:#253951;color:#fff;border:1px solid #58718e;border-radius:7px;padding:9px;font:inherit;cursor:pointer}button:hover{border-color:var(--accent)}button.primary{background:var(--accent);color:#112032;border-color:var(--accent);font-weight:650}button:disabled{opacity:.45;cursor:default}canvas{display:block;width:100%;background:#101e30;border-radius:10px}output{color:var(--accent);font:600 17px monospace}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:15px 0}.stats div{border-top:1px solid #384a65;padding:10px 0}.stats b{font-size:25px;color:var(--accent)}.step{border-left:5px solid #ff9d86;padding:12px;margin:8px 0;background:#23344b;border-radius:6px}.step.ok{border-color:#86e8bc}.step span{display:block;color:#b1c2da;font-size:14px}.controls label{padding:8px;border-radius:6px;background:#1d3047}.controls label input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}.card{padding:12px;background:#20354d;border-radius:8px}.card strong{font-size:18px}.card span{display:block;color:#becde0}.caches{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}.caches div{padding:10px;border-radius:7px;background:#22344d}.caches .old{border-left:4px solid #ff9d86}.caches .new{border-left:4px solid #86e8bc}@media(max-width:600px){section{padding:12px}main{margin-top:14px}}</style></head><body><main><header><a href="https://bryanbarzola7.github.io/#projects">← Bryan Barzola</a><a href="https://github.com/BryanBarzola7/balancer-arcade">Code and tests</a></header><h1>Load Balancer Arcade</h1><p>Three servers of different speeds. One fails during a traffic spike. Keep queues low and requests flowing.</p>
+<section><div class="grid"><label>Requests / ms <output id="load-val"></output><input type="range" id="load" min="1" max="12" value="5"></label>
+<label>Dispatch policy<select id="policy"><option value="round-robin">Round robin</option><option value="least-connections">Least outstanding requests</option><option value="least-work">Least estimated work</option></select></label>
+<label><input type="checkbox" checked id="failure"> Simulate server outage (45–95 ms)</label></div>
+<button class="primary" id="challenge">Start incident challenge</button><p id="goal" role="status">Challenge: complete at least 480 of 600 requests with P95 at or below 20 ms. Keep the load at 5 and the outage enabled.</p></section>
+<section><p>Queue depth per server. Orange = fast, green = medium, blue = slow. Shaded interval shows outage.</p><canvas width="960" height="300" aria-label="Outstanding requests for each backend"></canvas><div id="stats" class="stats" aria-live="polite"></div><div id="compare" class="grid"></div></section>
+<p>Servers process 8, 4 and 2 work units per millisecond. Requests have deterministic sizes of 1–5 units. Dispatchers see the queues instantly, failures drop outstanding jobs and no retry is attempted. This is a local queue model.</p><footer>Cloud networking lab · Local simulation</footer></main><script>
+// A reproducible workload. Server speed is work units per millisecond.
+// All arrivals at a tick are dispatched before service; failures drop outstanding work.
+function simulate({policy='round-robin',load=6,failure=true,seconds=180}={}) {
+  const servers=[{speed:8,q:[],done:0},{speed:4,q:[],done:0},{speed:2,q:[],done:0}];
+  const samples=[],latencies=[];
+  let dropped=0,created=0,cursor=0;
+  const online=(i,t)=>!(failure&&i===0&&t>=45&&t<95);
+  for(let t=0;t<seconds;t++){
+    if(t===45&&failure){dropped+=servers[0].q.length;servers[0].q=[];}
+    const active=servers.map((s,i)=>i).filter(i=>online(i,t));
+    const arrivals=t<120?load:0;
+    for(let k=0;k<arrivals;k++){
+      let i;
+      if(policy==='round-robin'){i=active[cursor%active.length];cursor++;}
+      else if(policy==='least-connections'){
+        i=active.reduce((a,b)=>servers[b].q.length<servers[a].q.length?b:a);
+      }else{
+        const work=i=>servers[i].q.reduce((sum,j)=>sum+j.remaining,0)/servers[i].speed;
+        i=active.reduce((a,b)=>work(b)<work(a)?b:a);
+      }
+      const demand=1+(created*7%5);
+      created++;
+      if(servers[i].q.length>=30){dropped++;continue;}
+      servers[i].q.push({born:t,remaining:demand});
+    }
+    servers.forEach((s,i)=>{
+      if(!online(i,t))return;
+      let budget=s.speed;
+      while(budget&&s.q.length){
+        let job=s.q[0],used=Math.min(budget,job.remaining);
+        budget-=used;job.remaining-=used;
+        if(!job.remaining){s.q.shift();s.done++;latencies.push(t-job.born+1);}
+      }
+    });
+    samples.push({t,depth:servers.map(s=>s.q.length),done:servers.map(s=>s.done),dropped});
+  }
+  latencies.sort((a,b)=>a-b);
+  const remaining=servers.reduce((n,s)=>n+s.q.length,0);
+  const p95=latencies.length?latencies[Math.ceil(latencies.length*.95)-1]:null;
+  return {samples,created,dropped,completed:latencies.length,remaining,p95,doneByServer:servers.map(s=>s.done)};
+}
+if(typeof module!=='undefined')module.exports={simulate};
+</script><script>
+const $=id=>document.getElementById(id);
+const ctx=document.querySelector('canvas').getContext('2d');
+const names={'round-robin':'Round robin','least-connections':'Least outstanding','least-work':'Least work'};
+function draw(){
+ const load=+$('load').value,policy=$('policy').value,failure=$('failure').checked;
+ $('load-val').textContent=load;
+ const r=simulate({load,policy,failure});
+ const x=t=>45+890*t/179,y=n=>260-220*n/30;
+ ctx.clearRect(0,0,960,300);ctx.font='16px monospace';
+ if(failure){ctx.fillStyle='#3a2b34';ctx.fillRect(x(45),34,x(95)-x(45),226);}
+ for(let t=0;t<=150;t+=30){ctx.fillStyle='#b5c6de';ctx.fillText(t+'ms',x(t),286);ctx.strokeStyle='#334860';ctx.beginPath();ctx.moveTo(x(t),35);ctx.lineTo(x(t),260);ctx.stroke();}
+ for(let n=0;n<=30;n+=10){ctx.fillStyle='#b5c6de';ctx.fillText(n,6,y(n));}
+ ['#ffbe77','#86e8bc','#83b5ff'].forEach((color,i)=>{
+  ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();r.samples.forEach((s,j)=>j?ctx.lineTo(x(s.t),y(s.depth[i])):ctx.moveTo(x(s.t),y(s.depth[i])));ctx.stroke();
+ });
+ $('stats').innerHTML=[['Completed',r.completed+'/'+r.created],['Dropped',r.dropped],['P95 latency',r.p95===null?'—':r.p95+' ms'],['Still queued',r.remaining]].map(([k,v])=>'<div><small>'+k+'</small><br><b>'+v+'</b></div>').join('');
+ $('goal').textContent=load===5&&failure?(r.completed>=480&&r.p95<=20?'Challenge cleared!':'Challenge: complete at least 480 of 600 with P95 at or below 20 ms.'):'Practice mode. Start the incident challenge to restore fixed conditions.';
+ $('compare').innerHTML=Object.entries(names).map(([key,label])=>{const s=simulate({load,policy:key,failure});return '<div class="card"><strong>'+label+'</strong><span>'+s.completed+' complete · '+s.dropped+' drops</span><span>P95 '+s.p95+' ms</span></div>';}).join('');
+}
+document.querySelectorAll('input,select').forEach(e=>e.oninput=draw);
+$('challenge').onclick=()=>{$('load').value=5;$('failure').checked=true;$('policy').value='round-robin';draw();};draw();
+</script></body></html>
